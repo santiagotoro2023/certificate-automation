@@ -80,10 +80,10 @@ sudo chown "$(id -u)":"$(id -g)" \
 chmod 600 "${BACKUP_DIR}/privkey.pem"
 chmod 644 "${BACKUP_DIR}/fullchain.pem" "${BACKUP_DIR}/chain.pem" "${BACKUP_DIR}/cert.pem"
 
-# 4) Konsistenzcheck (Modulus)
+# 4) Konsistenzcheck (Public Key Fingerprint, RSA- und EC-kompatibel)
 echo "Prüfe, ob fullchain und privkey zusammengehören..."
-FC_MD5=$(openssl x509 -noout -modulus -in "${BACKUP_DIR}/fullchain.pem" | openssl md5 | awk '{print $2}')
-PK_MD5=$(openssl rsa  -noout -modulus -in "${BACKUP_DIR}/privkey.pem"   | openssl md5 | awk '{print $2}' || true)
+FC_MD5=$(openssl x509 -noout -pubkey -in "${BACKUP_DIR}/fullchain.pem" | openssl md5 | awk '{print $2}')
+PK_MD5=$(openssl pkey -noout -pubout  -in "${BACKUP_DIR}/privkey.pem"  | openssl md5 | awk '{print $2}' || true)
 
 if [[ -z "${PK_MD5}" ]] || [[ "${FC_MD5}" != "${PK_MD5}" ]]; then
   echo "FEHLER: fullchain.pem und privkey.pem passen nicht zusammen!" >&2
