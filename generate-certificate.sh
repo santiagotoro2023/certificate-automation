@@ -9,7 +9,7 @@ Interaktiv:
   - fragt Domain (z.B. example.ch)
   - fragt Initialen (z.B. ST)
   - erstellt Let's Encrypt Wildcard-Zertifikat via Certbot DNS-01
-  - legt Ordner im HOME an:
+  - legt Ordner im HOME des aufrufenden Users an:
       wildcard.<domain>-<DD>-<MM>-<YYYY>-<INITIALEN>/
     und kopiert certs dorthin (korrekte Owner/Perms)
 
@@ -27,6 +27,14 @@ if [[ "${1:-}" == "--help" ]]; then
   exit 0
 elif [[ "${1:-}" == "--nginx" ]]; then
   NGINX_MODE=1
+fi
+
+# Echten aufrufenden User ermitteln (auch bei sudo bash)
+REAL_USER="${SUDO_USER:-$USER}"
+REAL_HOME=$(getent passwd "$REAL_USER" | cut -d: -f6)
+if [[ -z "$REAL_HOME" ]]; then
+  echo "Konnte Home-Verzeichnis für User '$REAL_USER' nicht ermitteln." >&2
+  exit 1
 fi
 
 # 1) Eingaben abfragen
@@ -48,14 +56,14 @@ DATE_DD=$(date +%d)
 DATE_MM=$(date +%m)
 DATE_YYYY=$(date +%Y)
 
-BACKUP_DIR="$HOME/wildcard.${DOMAIN}-${DATE_DD}-${DATE_MM}-${DATE_YYYY}-${INITIALS}"
+BACKUP_DIR="${REAL_HOME}/wildcard.${DOMAIN}-${DATE_DD}-${DATE_MM}-${DATE_YYYY}-${INITIALS}"
 mkdir -p "$BACKUP_DIR"
 
-echo "Backup-Verzeichnis: $BACKUP_DIR"
+echo "Backup-Verzeichnis: $BACKUP_DIR (User: $REAL_USER)"
 
 # 2) Certbot Wildcard via DNS-01
 echo "Starte Certbot für *.${DOMAIN} (DNS-01, manual)..."
-sudo certbot certonly \
+certbot certonly \
   --manual \
   --preferred-challenges dns \
   -d "${DOMAIN}" \
@@ -66,17 +74,20 @@ echo "Certbot abgeschlossen. Hole Dateien aus /etc/letsencrypt/live/${DOMAIN}"
 LIVE_DIR="/etc/letsencrypt/live/${DOMAIN}"
 
 # 3) Cert-Dateien ins Backup-Verzeichnis kopieren
-sudo cp "${LIVE_DIR}/fullchain.pem" "${BACKUP_DIR}/fullchain.pem"
-sudo cp "${LIVE_DIR}/chain.pem"     "${BACKUP_DIR}/chain.pem"
-sudo cp "${LIVE_DIR}/cert.pem"      "${BACKUP_DIR}/cert.pem"
-sudo cp "${LIVE_DIR}/privkey.pem"   "${BACKUP_DIR}/privkey.pem"
+cp "${LIVE_DIR}/fullchain.pem" "${BACKUP_DIR}/fullchain.pem"
+cp "${LIVE_DIR}/chain.pem"     "${BACKUP_DIR}/chain.pem"
+cp "${LIVE_DIR}/cert.pem"      "${BACKUP_DIR}/cert.pem"
+cp "${LIVE_DIR}/privkey.pem"   "${BACKUP_DIR}/privkey.pem"
 
-sudo chown "$(id -u)":"$(id -g)" \
+# Owner = aufrufender User, Perms: privkey nur für Owner, rest world-readable
+chown "${REAL_USER}:" \
   "${BACKUP_DIR}/fullchain.pem" \
   "${BACKUP_DIR}/chain.pem" \
   "${BACKUP_DIR}/cert.pem" \
   "${BACKUP_DIR}/privkey.pem"
+chown "${REAL_USER}:" "${BACKUP_DIR}"
 
+chmod 700 "${BACKUP_DIR}"
 chmod 600 "${BACKUP_DIR}/privkey.pem"
 chmod 644 "${BACKUP_DIR}/fullchain.pem" "${BACKUP_DIR}/chain.pem" "${BACKUP_DIR}/cert.pem"
 
@@ -106,24 +117,24 @@ if [[ "${NGINX_MODE}" -eq 1 ]]; then
     exit 1
   fi
 
-  sudo mkdir -p "$(dirname "${NGINX_FULLCHAIN}")" "$(dirname "${NGINX_PRIVKEY}")"
+  mkdir -p "$(dirname "${NGINX_FULLCHAIN}")" "$(dirname "${NGINX_PRIVKEY}")"
 
-  sudo cp "${BACKUP_DIR}/fullchain.pem" "${NGINX_FULLCHAIN}"
-  sudo cp "${BACKUP_DIR}/privkey.pem"   "${NGINX_PRIVKEY}"
+  cp "${BACKUP_DIR}/fullchain.pem" "${NGINX_FULLCHAIN}"
+  cp "${BACKUP_DIR}/privkey.pem"   "${NGINX_PRIVKEY}"
 
-  sudo chown root:root "${NGINX_FULLCHAIN}" "${NGINX_PRIVKEY}"
-  sudo chmod 644 "${NGINX_FULLCHAIN}"
-  sudo chmod 600 "${NGINX_PRIVKEY}"
+  chown root:root "${NGINX_FULLCHAIN}" "${NGINX_PRIVKEY}"
+  chmod 644 "${NGINX_FULLCHAIN}"
+  chmod 600 "${NGINX_PRIVKEY}"
 
   echo "Nginx Files geschrieben:"
   echo "  ssl_certificate     ${NGINX_FULLCHAIN};"
   echo "  ssl_certificate_key ${NGINX_PRIVKEY};"
 
   echo "Teste nginx-Konfiguration..."
-  if sudo nginx -t; then
+  if nginx -t; then
     read -rp "nginx neu laden? [y/N]: " RELOAD
     if [[ "${RELOAD}" =~ ^[Yy]$ ]]; then
-      sudo systemctl reload nginx
+      systemctl reload nginx
       echo "nginx reload ausgeführt."
     else
       echo "nginx reload übersprungen."
