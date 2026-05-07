@@ -74,10 +74,10 @@ echo "Certbot abgeschlossen. Hole Dateien aus /etc/letsencrypt/live/${DOMAIN}"
 LIVE_DIR="/etc/letsencrypt/live/${DOMAIN}"
 
 # 3) Cert-Dateien ins Backup-Verzeichnis kopieren
-cp "${LIVE_DIR}/fullchain.pem" "${BACKUP_DIR}/fullchain.pem"
-cp "${LIVE_DIR}/chain.pem"     "${BACKUP_DIR}/chain.pem"
-cp "${LIVE_DIR}/cert.pem"      "${BACKUP_DIR}/cert.pem"
-cp "${LIVE_DIR}/privkey.pem"   "${BACKUP_DIR}/privkey.pem"
+cp -L "${LIVE_DIR}/fullchain.pem" "${BACKUP_DIR}/fullchain.pem"
+cp -L "${LIVE_DIR}/chain.pem"     "${BACKUP_DIR}/chain.pem"
+cp -L "${LIVE_DIR}/cert.pem"      "${BACKUP_DIR}/cert.pem"
+cp -L "${LIVE_DIR}/privkey.pem"   "${BACKUP_DIR}/privkey.pem"
 
 # Owner = aufrufender User, Perms: privkey nur für Owner, rest world-readable
 chown "${REAL_USER}:" \
